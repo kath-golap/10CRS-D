@@ -1,3 +1,4 @@
+🥰
 # 10CRS-D
 
 A small local web application for combining, downloading, and converting video and audio files. The interface runs in a browser, while Flask calls FFmpeg on the computer running the server.
