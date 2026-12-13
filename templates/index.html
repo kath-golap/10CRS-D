@@ -6,13 +6,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>10CRS-D</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/tabler-icons.min.css">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ asset_v }}">
 </head>
 <body>
 <div class="container">
   <div class="header">
     <div class="header-title"><i class="ti ti-device-desktop-down"></i>10CRS-D</div>
-    <div class="header-sub">Merge video and audio, download from an m3u8 link, or convert a video file.</div>
+    <div class="header-sub">Merge, convert, or download single videos from HLS streams and yt-dlp URLs.</div>
   </div>
   <div class="card">
     <div class="tabs">
@@ -21,6 +21,7 @@
       <button id="tab-lm-btn" class="tab-btn" onclick="switchTab('lm')"><i class="ti ti-link"></i> Link Merge</button>
       <button id="tab-cv-btn" class="tab-btn" onclick="switchTab('cv')"><i class="ti ti-refresh"></i> Convert</button>
       <button id="tab-hls-btn" class="tab-btn" onclick="switchTab('hls')"><i class="ti ti-player-play"></i> HLS</button>
+      <button id="tab-ytdlp-btn" class="tab-btn" onclick="switchTab('ytdlp')"><i class="ti ti-world"></i> yt-dlp</button>
     </div>
 
     <div id="panel-merge" class="panel">
@@ -149,15 +150,146 @@
         <i class="ti ti-download"></i> Download Lecture
       </button>
       <div class="progress-wrap" id="prog-wrap-hls"><div class="progress-bar" id="prog-bar-hls"></div></div>
+      <div class="dl-live" id="dl-live" style="display:none;">
+        <div class="dl-steps">
+          <div class="dl-step" id="step-download"><i class="ti ti-download"></i><span>Receive</span><b id="step-download-n">0/0</b></div>
+          <div class="dl-step" id="step-combine"><i class="ti ti-stack-2"></i><span>Combine</span><b id="step-combine-n">0/0</b></div>
+          <div class="dl-step" id="step-convert"><i class="ti ti-movie"></i><span>Convert</span><b id="step-convert-n">–</b></div>
+        </div>
+        <div class="seg-grid" id="seg-grid"></div>
+        <div class="seg-legend">
+          <span>Chunks:</span>
+          <i class="seg"></i> waiting
+          <i class="seg downloading"></i> downloading
+          <i class="seg done"></i> received
+          <i class="seg merged"></i> combined
+          <i class="seg failed"></i> failed
+        </div>
+        <div class="dl-stats" id="dl-stats"></div>
+      </div>
       <div class="status-box" id="status-hls"></div>
       <div class="hint">
         <i class="ti ti-info-circle"></i> Paste any .ts segment URL copied from your browser's Network tab. The token may expire — start the download soon after copying.
       </div>
     </div>
 
+    <div id="panel-ytdlp" class="panel" style="display:none;">
+      <div class="yt-account-bar">
+        <div class="yt-account-label">
+          <i class="ti ti-crown"></i>
+          <span>YouTube Premium cookies (YouTube only)</span>
+        </div>
+        <select id="yt-cookies" class="yt-cookies-select" onchange="handleYtCookiesChange()">
+          <option value="none">Off (Public)</option>
+          <option value="chrome">Chrome</option>
+          <option value="brave">Brave</option>
+          <option value="firefox">Firefox</option>
+          <option value="chromium">Chromium</option>
+          <option value="edge">Edge</option>
+          <option value="opera">Opera</option>
+          <option value="vivaldi">Vivaldi</option>
+        </select>
+      </div>
+      <div class="name-row">
+        <input id="yt-url" type="text" placeholder="Paste video URL (YouTube, Vimeo, X, etc.)" oninput="handleYtUrlChange()" onpaste="setTimeout(handleYtUrlChange, 40)" onkeydown="if(event.key==='Enter'){event.preventDefault();fetchYtInfo();}">
+      </div>
+      <div class="btn-row">
+        <button id="yt-fetch-btn" class="secondary-btn detect-btn" onclick="fetchYtInfo()" disabled>
+          <i class="ti ti-search"></i> Fetch Qualities
+        </button>
+        <button id="yt-clear-btn" class="secondary-btn clear-btn" onclick="clearYtForm()" disabled>
+          <i class="ti ti-trash"></i> Clear
+        </button>
+      </div>
+
+      <div id="yt-meta" class="yt-meta" style="display:none;">
+        <img id="yt-thumb" class="yt-thumb" alt="" onerror="this.style.display='none'">
+        <div class="yt-meta-info">
+          <div class="yt-title-row">
+            <div id="yt-title" class="yt-title"></div>
+            <span id="yt-premium-badge" class="yt-premium-badge" style="display:none;"><i class="ti ti-crown"></i> Premium</span>
+          </div>
+          <div id="yt-sub" class="yt-sub"></div>
+        </div>
+      </div>
+      <div id="yt-notice" class="yt-notice" style="display:none;"></div>
+
+      <div id="yt-video-box" class="res-pills">
+        <div class="res-pills-head">
+          <span class="res-pills-label">Video resolution</span>
+          <span id="yt-video-detail" class="res-pills-detail">Highest available (auto)</span>
+        </div>
+        <div id="yt-video-pills" class="pills-row">
+          <button type="button" class="res-pill active" data-height="best">Auto (Highest)</button>
+        </div>
+      </div>
+
+      <div id="yt-audio-box" class="res-pills">
+        <div class="res-pills-head">
+          <span class="res-pills-label">Audio quality</span>
+          <span id="yt-audio-detail" class="res-pills-detail">Best available (auto)</span>
+        </div>
+        <div id="yt-audio-pills" class="pills-row">
+          <button type="button" class="res-pill active" data-audio="best" onclick="selectYtAudio('best')">Best</button>
+          <button type="button" class="res-pill" data-audio="none" onclick="selectYtAudio('none')">No Audio</button>
+        </div>
+      </div>
+
+      <div id="yt-format-box" class="res-pills">
+        <div class="res-pills-head">
+          <span class="res-pills-label">Popular formats</span>
+          <span id="yt-format-detail" class="res-pills-detail">Video + Audio</span>
+        </div>
+        <div id="yt-format-pills" class="pills-row">
+          <button type="button" class="res-pill active" data-fmt="mp4" onclick="selectYtFormat('mp4')"><i class="ti ti-video"></i> MP4</button>
+          <button type="button" class="res-pill" data-fmt="mkv" onclick="selectYtFormat('mkv')"><i class="ti ti-video"></i> MKV</button>
+          <button type="button" class="res-pill" data-fmt="webm" onclick="selectYtFormat('webm')"><i class="ti ti-video"></i> WebM</button>
+          <button type="button" class="res-pill" data-fmt="mp3" onclick="selectYtFormat('mp3')"><i class="ti ti-music"></i> MP3</button>
+          <button type="button" class="res-pill" data-fmt="m4a" onclick="selectYtFormat('m4a')"><i class="ti ti-music"></i> M4A</button>
+        </div>
+      </div>
+
+      <div class="name-row">
+        <input id="yt-name" type="text" placeholder="Output filename (auto-filled from video title)" oninput="ytNameEdited = true; checkYtReady()">
+        <div id="yt-ext-badge" class="ext-badge">.mp4</div>
+      </div>
+
+      <div class="yt-action-row">
+        <button id="yt-dl-btn" class="primary-btn" onclick="startYtDownload()" disabled>
+          <i class="ti ti-download"></i> Download MP4
+        </button>
+        <button id="yt-cancel-btn" class="secondary-btn clear-btn yt-cancel-btn" onclick="cancelYtDownload()" style="display:none;">
+          <i class="ti ti-x"></i> Cancel
+        </button>
+      </div>
+
+      <div class="progress-wrap" id="prog-wrap-yt"><div class="progress-bar" id="prog-bar-yt"></div></div>
+      <div class="dl-live" id="yt-live" style="display:none;">
+        <div class="dl-steps">
+          <div class="dl-step" id="yt-step-video"><i id="yt-step-video-ico" class="ti ti-video"></i><span id="yt-step-video-lbl">Video</span><b id="yt-step-video-n">0%</b></div>
+          <div class="dl-step" id="yt-step-audio"><i class="ti ti-music"></i><span>Audio</span><b id="yt-step-audio-n">–</b></div>
+          <div class="dl-step" id="yt-step-merge"><i class="ti ti-stack-2"></i><span id="yt-step-merge-lbl">Merge</span><b id="yt-step-merge-n">–</b></div>
+        </div>
+        <div class="seg-grid" id="yt-seg-grid"></div>
+        <div class="seg-legend">
+          <span>Chunks:</span>
+          <i class="seg"></i> waiting
+          <i class="seg downloading"></i> downloading
+          <i class="seg done"></i> received
+          <i class="seg merged"></i> finalized
+          <i class="seg failed"></i> failed
+        </div>
+        <div class="dl-stats" id="yt-dl-stats"></div>
+      </div>
+      <div class="status-box" id="status-yt"></div>
+      <div class="hint">
+        <i class="ti ti-info-circle"></i> Single video only (playlists ignored). Browser cookies are used only for YouTube URLs to unlock 1080p Premium &amp; 256k audio; the best quality is selected automatically and you can switch anytime.
+      </div>
+    </div>
+
   </div>
 </div>
 
-<script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/app.js') }}?v={{ asset_v }}" defer></script>
 </body>
 </html>
