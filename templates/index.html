@@ -56,6 +56,7 @@
     <div id="panel-dl" class="panel" style="display:none;">
       <div class="name-row">
         <input id="dl-url" type="text" placeholder="Paste an .m3u8 URL (for example, https://.../720_out.m3u8?...)" oninput="checkDlReady()">
+        <button type="button" class="input-action-btn" onclick="pasteToInput('dl-url', checkDlReady, this)" title="Paste URL from clipboard"><i class="ti ti-clipboard"></i> Paste</button>
       </div>
       <div class="name-row">
         <input id="dl-name" type="text" placeholder="Output filename (for example, CH02-Class01)" oninput="checkDlReady()">
@@ -106,10 +107,10 @@
       </div>
       <div class="name-row">
         <select id="cv-quality" class="cv-select">
-          <option value="23">Standard quality (CRF 23) — balanced size and quality</option>
-          <option value="18">High quality (CRF 18) — larger file, better quality</option>
-          <option value="28">Smaller file (CRF 28) — lower quality, less storage</option>
-          <option value="copy">Remux only — no re-encoding (may not support every codec)</option>
+          <option value="23" data-icon="ti-adjustments" data-sub="Balanced size and quality">Standard quality (CRF 23)</option>
+          <option value="18" data-icon="ti-sparkles" data-sub="Larger file, sharper video">High quality (CRF 18)</option>
+          <option value="28" data-icon="ti-minimize" data-sub="Lower quality, less storage">Smaller file (CRF 28)</option>
+          <option value="copy" data-icon="ti-bolt" data-sub="Instant, no re-encoding">Remux only</option>
         </select>
       </div>
       <div class="name-row">
@@ -129,6 +130,7 @@
     <div id="panel-hls" class="panel" style="display:none;">
       <div class="name-row">
         <input id="hls-url" type="text" placeholder="Paste any .ts URL from DevTools (e.g. https://.../720/720_out12.ts?md5=...)" oninput="handleHlsUrlChange()" onpaste="setTimeout(handleHlsUrlChange, 40)">
+        <button type="button" class="input-action-btn" onclick="pasteToInput('hls-url', handleHlsUrlChange, this)" title="Paste URL from clipboard"><i class="ti ti-clipboard"></i> Paste</button>
       </div>
       <div class="btn-row">
         <button id="hls-detect-btn" class="secondary-btn detect-btn" onclick="detectResolutions()" disabled>
@@ -180,18 +182,19 @@
           <span>YouTube Premium cookies (YouTube only)</span>
         </div>
         <select id="yt-cookies" class="yt-cookies-select" onchange="handleYtCookiesChange()">
-          <option value="none">Off (Public)</option>
-          <option value="chrome">Chrome</option>
-          <option value="brave">Brave</option>
-          <option value="firefox">Firefox</option>
-          <option value="chromium">Chromium</option>
-          <option value="edge">Edge</option>
-          <option value="opera">Opera</option>
-          <option value="vivaldi">Vivaldi</option>
+          <option value="none" data-icon="ti-world">Off (Public)</option>
+          <option value="chrome" data-icon="ti-brand-chrome">Chrome</option>
+          <option value="brave" data-icon="ti-shield">Brave</option>
+          <option value="firefox" data-icon="ti-brand-firefox">Firefox</option>
+          <option value="chromium" data-icon="ti-browser">Chromium</option>
+          <option value="edge" data-icon="ti-brand-edge">Edge</option>
+          <option value="opera" data-icon="ti-brand-opera">Opera</option>
+          <option value="vivaldi" data-icon="ti-browser">Vivaldi</option>
         </select>
       </div>
       <div class="name-row">
         <input id="yt-url" type="text" placeholder="Paste video URL (YouTube, Vimeo, X, etc.)" oninput="handleYtUrlChange()" onpaste="setTimeout(handleYtUrlChange, 40)" onkeydown="if(event.key==='Enter'){event.preventDefault();fetchYtInfo();}">
+        <button type="button" class="input-action-btn" onclick="pasteToInput('yt-url', handleYtUrlChange, this)" title="Paste URL from clipboard"><i class="ti ti-clipboard"></i> Paste</button>
       </div>
       <div class="btn-row">
         <button id="yt-fetch-btn" class="secondary-btn detect-btn" onclick="fetchYtInfo()" disabled>
@@ -230,7 +233,7 @@
           <span id="yt-audio-detail" class="res-pills-detail">Best available (auto)</span>
         </div>
         <div id="yt-audio-pills" class="pills-row">
-          <button type="button" class="res-pill active" data-audio="best" onclick="selectYtAudio('best')">Best</button>
+          <button type="button" class="res-pill active" data-audio="best" onclick="selectYtAudio('best')">Auto (Best)</button>
           <button type="button" class="res-pill" data-audio="none" onclick="selectYtAudio('none')">No Audio</button>
         </div>
       </div>

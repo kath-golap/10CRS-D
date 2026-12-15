@@ -849,35 +849,55 @@ def _extract_ytdlp_options(info):
                 m_br = re.search(r'(\d+)\s*k(?:bps)?\b', note, re.IGNORECASE)
                 if m_br:
                     abr = int(m_br.group(1))
-            is_premium_audio = (
-                'premium' in note.lower()
+            audio_channels = int(fmt.get('audio_channels') or 0)
+            note_l = note.lower()
+            is_yt_premium_audio = (
+                'premium' in note_l
                 or 'premium' in fmt_desc.lower()
-                or abr >= 200
                 or base_itag in ('235', '141', '774')
+            )
+            is_high_audio = (
+                is_yt_premium_audio
+                or bool(re.search(r'\bhigh\b', note_l))
+                or abr >= 200
+                or base_itag in ('258', '256', '328', '380')
+                or audio_channels >= 6
             )
             lang = (fmt.get('language') or '').strip()
             lang_pref = int(fmt.get('language_preference') or 0)
-            if '(original)' in note.lower():
+            if '(original)' in note_l:
                 lang_pref = max(lang_pref, 10)
-            elif '(default)' in note.lower():
+            elif '(default)' in note_l:
                 lang_pref = max(lang_pref, 5)
-            is_drc = 'drc' in note.lower() or fmt_id.endswith('-drc')
+            is_drc = 'drc' in note_l or fmt_id.endswith('-drc')
 
             if acodec and acodec != 'none':
                 codec = acodec.split('.')[0]
                 if codec == 'mp4a':
                     codec = 'aac'
-                label = f"{abr}k {codec}" if abr else codec
+                base_label = f"{abr}k {codec}" if abr else codec
             else:
-                codec = note or ext or 'audio'
-                label = note if note else (f"{abr}k {ext}" if abr else codec)
+                clean_note = re.sub(r'\b(premium|high|medium|low|ultralow|drc)\b', '', note, flags=re.IGNORECASE).strip(' ,()-')
+                codec = clean_note or ext or 'audio'
+                base_label = f"{abr}k {codec}" if (abr and codec and not re.search(r'\d+\s*k', codec, re.IGNORECASE)) else (clean_note or (f"{abr}k {ext}" if abr else codec))
+            if audio_channels >= 6 and '5.1' not in base_label:
+                base_label += ' 5.1'
+            if is_yt_premium_audio:
+                label = f"{base_label} Premium" if base_label else 'Premium Audio'
+            elif is_high_audio:
+                label = f"{base_label} High" if base_label else 'High Audio'
+            else:
+                label = base_label
+
             size = _estimate_size(fmt, duration)
-            key = (codec, abr, lang, is_premium_audio)
+            key = (codec, abr, audio_channels, lang, is_yt_premium_audio, is_high_audio)
             score = (
                 lang_pref,
                 0 if is_drc else 1,
-                1 if is_premium_audio else 0,
+                1 if is_yt_premium_audio else 0,
+                1 if is_high_audio else 0,
                 abr or float(fmt.get('tbr') or 0),
+                audio_channels,
                 size or 0,
             )
             audio_candidates.append((key, score, {
@@ -885,10 +905,13 @@ def _extract_ytdlp_options(info):
                 'label': label,
                 'abr': abr,
                 'codec': codec,
-                'is_premium': is_premium_audio,
+                'channels': audio_channels,
+                'is_premium': is_high_audio,
+                'tier': 'premium' if is_yt_premium_audio else ('high' if is_high_audio else 'standard'),
                 'ext': ext,
                 'lang': lang,
                 'lang_pref': lang_pref,
+                'is_drc': is_drc,
                 'size': size,
             }))
 
@@ -921,9 +944,16 @@ def _extract_ytdlp_options(info):
             best_audio_by_key[key] = (score, item)
 
     distinct_langs = {item['lang'] for _, item in best_audio_by_key.values() if item['lang']}
+    tier_rank = {'premium': 2, 'high': 1, 'standard': 0}
     sorted_audio = sorted(
         best_audio_by_key.values(),
-        key=lambda x: (x[1]['lang_pref'], 1 if x[1]['is_premium'] else 0, x[1]['abr'], x[1]['size'] or 0),
+        key=lambda x: (
+            x[1]['lang_pref'],
+            tier_rank.get(x[1]['tier'], 0),
+            0 if x[1]['is_drc'] else 1,
+            x[1]['abr'],
+            x[1]['size'] or 0,
+        ),
         reverse=True,
     )
     audios = []
@@ -932,6 +962,7 @@ def _extract_ytdlp_options(info):
         if len(distinct_langs) > 1 and out_item['lang']:
             out_item['label'] = f"{out_item['label']} ({out_item['lang']})"
         out_item.pop('lang_pref', None)
+        out_item.pop('is_drc', None)
         audios.append(out_item)
 
     if not raw_formats and info.get('url'):
@@ -965,8 +996,9 @@ def _build_ytdlp_format_args(video_id, height, audio_id, out_format, muxed_only=
             fmt = 'bv*/b'
         return ['-f', fmt, '--remux-video', out_format], 'v'
 
-    # Keep true highest audio quality (e.g. 256k Premium AAC/Opus) when 'best' is chosen.
-    a_sel = audio_id if (audio_id and audio_id != 'best') else 'ba'
+    # Keep true highest audio quality (e.g. 256k Premium AAC/Opus) when 'best' is chosen,
+    # and fall back cleanly to 'ba' if a specific format_id becomes unavailable.
+    a_sel = f'({audio_id}/ba)' if (audio_id and audio_id != 'best') else 'ba'
 
     if video_id:
         if muxed_only:
@@ -1021,7 +1053,7 @@ def ytdlp_info():
     js_args, rt_name = _ytdlp_js_args()
     cmd = [*_ytdlp_cmd(ytdlp_bin), '-J', '--no-playlist', *js_args]
     if use_cookies:
-        cmd += ['--cookies-from-browser', cookies_browser]
+        cmd += ['--cookies-from-browser', cookies_browser, '--extractor-args', 'youtube:player_client=default,web_music']
     cmd += ['--', url]
 
     try:
@@ -1133,7 +1165,7 @@ def ytdlp_download():
     ]
     use_cookies = (cookies_browser != 'none') and _is_youtube_url(url)
     if use_cookies:
-        cmd += ['--cookies-from-browser', cookies_browser]
+        cmd += ['--cookies-from-browser', cookies_browser, '--extractor-args', 'youtube:player_client=default,web_music']
     cmd += [*fmt_args, '--', url]
 
     yt_jobs[job_id] = {

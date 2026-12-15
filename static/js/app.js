@@ -1,9 +1,235 @@
-function switchTab(tab) {
-  ['merge', 'dl', 'lm', 'cv', 'hls', 'ytdlp'].forEach(function(id) {
+var ACTIVE_TAB_KEY = '10crsd_active_tab';
+var VALID_TABS = ['merge', 'dl', 'lm', 'cv', 'hls', 'ytdlp'];
+
+function switchTab(tab, skipSave) {
+  if (VALID_TABS.indexOf(tab) === -1) tab = 'merge';
+  closeAllCustomSelects();
+  VALID_TABS.forEach(function(id) {
     document.getElementById('panel-' + id).style.display = (tab === id) ? 'block' : 'none';
     document.getElementById('tab-' + id + '-btn').classList.toggle('active', tab === id);
   });
+  if (!skipSave) {
+    try { localStorage.setItem(ACTIVE_TAB_KEY, tab); } catch (e) {}
+  }
 }
+
+async function pasteToInput(inputId, onUpdate, btn) {
+  var inp = document.getElementById(inputId);
+  if (!inp) return;
+  try {
+    var text = await navigator.clipboard.readText();
+    if (!text || !text.trim()) { inp.focus(); return; }
+    inp.value = text.trim();
+    if (typeof onUpdate === 'function') onUpdate();
+    if (btn) {
+      var orig = btn.dataset.origHtml || btn.innerHTML;
+      btn.dataset.origHtml = orig;
+      btn.classList.add('is-ok');
+      btn.innerHTML = '<i class="ti ti-check"></i> Pasted';
+      clearTimeout(btn._okTimer);
+      btn._okTimer = setTimeout(function() {
+        btn.classList.remove('is-ok');
+        btn.innerHTML = orig;
+      }, 900);
+    }
+  } catch (e) {
+    inp.focus();
+  }
+}
+
+// ─── Custom Dropdown Menus ──────────────────────────────────────────
+
+var customSelects = {};
+
+function closeAllCustomSelects(exceptId) {
+  Object.keys(customSelects).forEach(function(id) {
+    if (id !== exceptId && customSelects[id].open) {
+      customSelects[id].setOpen(false);
+    }
+  });
+}
+
+function syncCustomSelect(selectId) {
+  if (customSelects[selectId]) customSelects[selectId].render();
+}
+
+function initCustomSelect(selectId, variant) {
+  var sel = document.getElementById(selectId);
+  if (!sel || customSelects[selectId]) return;
+
+  var wrap = document.createElement('div');
+  wrap.className = 'cselect ' + (variant === 'sm' ? 'cselect-sm' : 'cselect-full');
+
+  var trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'cselect-trigger';
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+
+  var trigIco = document.createElement('i');
+  trigIco.className = 'ti cselect-ico';
+  var trigText = document.createElement('span');
+  trigText.className = 'cselect-text';
+  var trigBadge = document.createElement('span');
+  trigBadge.className = 'cselect-badge';
+  trigBadge.style.display = 'none';
+  var trigArrow = document.createElement('i');
+  trigArrow.className = 'ti ti-chevron-down cselect-arrow';
+
+  trigger.appendChild(trigIco);
+  trigger.appendChild(trigText);
+  trigger.appendChild(trigBadge);
+  trigger.appendChild(trigArrow);
+
+  var menu = document.createElement('div');
+  menu.className = 'cselect-menu';
+  menu.setAttribute('role', 'listbox');
+
+  sel.classList.add('native-select-hidden');
+  sel.setAttribute('tabindex', '-1');
+  sel.setAttribute('aria-hidden', 'true');
+  sel.parentNode.insertBefore(wrap, sel);
+  wrap.appendChild(sel);
+  wrap.appendChild(trigger);
+  wrap.appendChild(menu);
+
+  var inst = { open: false, focusIdx: -1, setOpen: null, render: null };
+
+  function updateFocusHighlight() {
+    Array.prototype.forEach.call(menu.children, function(el, i) {
+      el.classList.toggle('is-focused', i === inst.focusIdx);
+      if (i === inst.focusIdx) el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function setOpen(next) {
+    if (next && sel.disabled) return;
+    if (next) closeAllCustomSelects(selectId);
+    inst.open = !!next;
+    wrap.classList.toggle('open', inst.open);
+    trigger.setAttribute('aria-expanded', inst.open ? 'true' : 'false');
+    if (inst.open) {
+      inst.focusIdx = Math.max(0, sel.selectedIndex);
+      updateFocusHighlight();
+    } else {
+      inst.focusIdx = -1;
+      updateFocusHighlight();
+    }
+  }
+
+  function chooseIndex(idx) {
+    if (idx < 0 || idx >= sel.options.length) return;
+    var changed = sel.selectedIndex !== idx;
+    sel.selectedIndex = idx;
+    render();
+    setOpen(false);
+    trigger.focus();
+    if (changed) {
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  function render() {
+    trigger.disabled = !!sel.disabled;
+    if (sel.disabled && inst.open) setOpen(false);
+
+    var curOpt = sel.options[sel.selectedIndex] || sel.options[0];
+    if (curOpt) {
+      var ico = curOpt.getAttribute('data-icon');
+      if (ico) {
+        trigIco.className = 'ti ' + ico + ' cselect-ico';
+        trigIco.style.display = '';
+      } else {
+        trigIco.style.display = 'none';
+      }
+      trigText.textContent = curOpt.textContent;
+      var badge = curOpt.getAttribute('data-badge');
+      if (badge) {
+        trigBadge.textContent = badge;
+        trigBadge.style.display = '';
+      } else {
+        trigBadge.style.display = 'none';
+      }
+    }
+
+    menu.innerHTML = '';
+    Array.prototype.forEach.call(sel.options, function(opt, idx) {
+      var item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'cselect-opt' + (idx === sel.selectedIndex ? ' is-selected' : '');
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', idx === sel.selectedIndex ? 'true' : 'false');
+
+      var oIco = opt.getAttribute('data-icon');
+      if (oIco) {
+        var iEl = document.createElement('i');
+        iEl.className = 'ti ' + oIco + ' cselect-opt-ico';
+        item.appendChild(iEl);
+      }
+
+      var body = document.createElement('span');
+      body.className = 'cselect-opt-body';
+      var lbl = document.createElement('span');
+      lbl.className = 'cselect-opt-label';
+      lbl.textContent = opt.textContent;
+      body.appendChild(lbl);
+      var sub = opt.getAttribute('data-sub');
+      if (sub) {
+        var sEl = document.createElement('span');
+        sEl.className = 'cselect-opt-sub';
+        sEl.textContent = sub;
+        body.appendChild(sEl);
+      }
+      item.appendChild(body);
+
+      var bTxt = opt.getAttribute('data-badge');
+      if (bTxt) {
+        var bEl = document.createElement('span');
+        bEl.className = 'cselect-badge';
+        bEl.textContent = bTxt;
+        item.appendChild(bEl);
+      }
+
+      var chk = document.createElement('i');
+      chk.className = 'ti ti-check cselect-check';
+      item.appendChild(chk);
+
+      item.onclick = function() { chooseIndex(idx); };
+      menu.appendChild(item);
+    });
+  }
+
+  trigger.onclick = function() { setOpen(!inst.open); };
+  wrap.onkeydown = function(e) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!inst.open) { setOpen(true); return; }
+      var dir = e.key === 'ArrowDown' ? 1 : -1;
+      inst.focusIdx = (inst.focusIdx + dir + sel.options.length) % sel.options.length;
+      updateFocusHighlight();
+    } else if (e.key === 'Home' && inst.open) {
+      e.preventDefault(); inst.focusIdx = 0; updateFocusHighlight();
+    } else if (e.key === 'End' && inst.open) {
+      e.preventDefault(); inst.focusIdx = sel.options.length - 1; updateFocusHighlight();
+    } else if ((e.key === 'Enter' || e.key === ' ') && inst.open && document.activeElement === trigger) {
+      e.preventDefault();
+      chooseIndex(inst.focusIdx >= 0 ? inst.focusIdx : sel.selectedIndex);
+    } else if (e.key === 'Escape' && inst.open) {
+      e.preventDefault();
+      setOpen(false);
+      trigger.focus();
+    }
+  };
+
+  inst.setOpen = setOpen;
+  inst.render = render;
+  customSelects[selectId] = inst;
+  render();
+}
+
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('.cselect')) closeAllCustomSelects();
+});
 
 function showStatus(panel, msg, type) {
   var el = document.getElementById('status-' + panel);
@@ -572,6 +798,7 @@ function initYtCookies() {
     sel.value = saved;
     ytState.cookiesBrowser = saved;
   }
+  syncCustomSelect('yt-cookies');
 
   fetch('/ytdlp/browsers')
     .then(function(r) { return r.json(); })
@@ -579,9 +806,7 @@ function initYtCookies() {
       var detected = (data && data.detected) || [];
       detected.forEach(function(b) {
         var opt = sel.querySelector('option[value="' + b + '"]');
-        if (opt && opt.textContent.indexOf('(detected)') === -1) {
-          opt.textContent += ' (detected)';
-        }
+        if (opt) opt.setAttribute('data-badge', 'Detected');
       });
       ytState.jsRuntime = data ? data.js_runtime : null;
       if (!saved && detected.length) {
@@ -589,6 +814,7 @@ function initYtCookies() {
         sel.value = pref;
         ytState.cookiesBrowser = pref;
       }
+      syncCustomSelect('yt-cookies');
       if (!ytState.jsRuntime && ytState.cookiesBrowser !== 'none') {
         setYtNotice(['Deno JS runtime not detected — YouTube Premium cookies require Deno (curl -fsSL https://deno.land/install.sh | sh).']);
       }
@@ -650,7 +876,7 @@ function resetYtOptionsToDefaults() {
   var aRow = document.getElementById('yt-audio-pills');
   if (aRow) {
     aRow.innerHTML =
-      '<button type="button" class="res-pill active" data-audio="best" onclick="selectYtAudio(\'best\')">Best</button>' +
+      '<button type="button" class="res-pill active" data-audio="best" onclick="selectYtAudio(\'best\')">Auto (Best)</button>' +
       '<button type="button" class="res-pill" data-audio="none" onclick="selectYtAudio(\'none\')">No Audio</button>';
   }
   updateYtControls();
@@ -708,30 +934,36 @@ function renderYtAudioPills() {
     return;
   }
 
-  var bestBtn = document.createElement('button');
-  bestBtn.type = 'button';
-  bestBtn.className = 'res-pill' + (ytState.selectedAudio === 'best' ? ' active' : '');
-  bestBtn.setAttribute('data-audio', 'best');
-  bestBtn.textContent = 'Best';
-  bestBtn.onclick = function() { selectYtAudio('best'); };
-  row.appendChild(bestBtn);
-
-  ytState.audios.forEach(function(a) {
-    var pill = document.createElement('button');
-    pill.type = 'button';
-    pill.className = 'res-pill' + (a.is_premium ? ' premium' : '') + (ytState.selectedAudio === a.id ? ' active' : '');
-    pill.setAttribute('data-audio', a.id);
-    if (a.is_premium) {
-      var ico = document.createElement('i');
-      ico.className = 'ti ti-crown';
-      pill.appendChild(ico);
-      pill.appendChild(document.createTextNode(' ' + a.label));
-    } else {
-      pill.textContent = a.label;
+  if (ytState.audios.length) {
+    var hasCur = ytState.selectedAudio === 'none' || ytState.audios.some(function(a) { return a.id === ytState.selectedAudio; });
+    if (!hasCur) {
+      ytState.selectedAudio = ytState.audios[0].id;
     }
-    pill.onclick = function() { selectYtAudio(a.id); };
-    row.appendChild(pill);
-  });
+    ytState.audios.forEach(function(a) {
+      var pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'res-pill' + (a.is_premium ? ' premium' : '') + (ytState.selectedAudio === a.id ? ' active' : '');
+      pill.setAttribute('data-audio', a.id);
+      if (a.is_premium) {
+        var ico = document.createElement('i');
+        ico.className = 'ti ti-crown';
+        pill.appendChild(ico);
+        pill.appendChild(document.createTextNode(' ' + a.label));
+      } else {
+        pill.textContent = a.label;
+      }
+      pill.onclick = function() { selectYtAudio(a.id); };
+      row.appendChild(pill);
+    });
+  } else {
+    var bestBtn = document.createElement('button');
+    bestBtn.type = 'button';
+    bestBtn.className = 'res-pill' + (ytState.selectedAudio === 'best' ? ' active' : '');
+    bestBtn.setAttribute('data-audio', 'best');
+    bestBtn.textContent = 'Auto (Best)';
+    bestBtn.onclick = function() { selectYtAudio('best'); };
+    row.appendChild(bestBtn);
+  }
 
   var noneBtn = document.createElement('button');
   noneBtn.type = 'button';
@@ -769,27 +1001,26 @@ function updateYtControls() {
   document.getElementById('yt-video-detail').textContent = vDetail;
 
   var aDetail = 'Best available (auto)';
+  var audioTag = '';
   if (ytState.selectedAudio === 'none') {
     aDetail = 'Muted (video only)';
   } else if (ytState.videos.length && !ytState.audios.length && ytState.muxedOnly && !audioOnly) {
     aDetail = 'Combined with video';
-  } else if (ytState.selectedAudio !== 'best') {
-    var aMatch = ytState.audios.find(function(a) { return a.id === ytState.selectedAudio; });
+  } else if (ytState.audios.length) {
+    var aMatch = ytState.audios.find(function(a) { return a.id === ytState.selectedAudio; }) || ytState.audios[0];
     if (aMatch) {
-      var aBits = [aMatch.label + (aMatch.is_premium ? ' · Premium' : '')];
+      audioTag = aMatch.label;
+      var aBits = [aMatch.label];
       if (aMatch.size) aBits.push('~' + fmtBytes(aMatch.size));
       aDetail = aBits.join(' · ');
     }
-  } else if (ytState.audios.length) {
-    var topA = ytState.audios[0];
-    aDetail = 'Best (' + topA.label + (topA.is_premium ? ' · Premium' : '') + (topA.size ? ' · ~' + fmtBytes(topA.size) : '') + ')';
   }
   document.getElementById('yt-audio-detail').textContent = aDetail;
 
   if (!ytState.activeJobId) {
     var dlBtn = document.getElementById('yt-dl-btn');
     dlBtn.innerHTML = audioOnly
-      ? '<i class="ti ti-download"></i>&nbsp;Download ' + fmt.toUpperCase()
+      ? '<i class="ti ti-download"></i>&nbsp;Download ' + fmt.toUpperCase() + (audioTag ? ' (' + audioTag + ')' : '')
       : '<i class="ti ti-download"></i>&nbsp;Download ' + fmt.toUpperCase() + ' (' + resTag + ')';
   }
   checkYtReady();
@@ -821,7 +1052,7 @@ function selectYtAudio(audioId) {
 function selectYtFormat(fmt) {
   ytState.selectedFormat = fmt;
   if (isAudioFormat(fmt) && ytState.selectedAudio === 'none') {
-    ytState.selectedAudio = 'best';
+    ytState.selectedAudio = ytState.audios.length ? ytState.audios[0].id : 'best';
   }
   document.querySelectorAll('#yt-format-pills .res-pill').forEach(function(p) {
     p.classList.toggle('active', p.getAttribute('data-fmt') === fmt);
@@ -838,7 +1069,10 @@ function checkYtReady() {
   document.getElementById('yt-clear-btn').disabled = busy || !(url || name || ytState.videos.length);
   document.getElementById('yt-dl-btn').disabled = busy || !url;
   var cSel = document.getElementById('yt-cookies');
-  if (cSel) cSel.disabled = busy;
+  if (cSel && cSel.disabled !== busy) {
+    cSel.disabled = busy;
+    syncCustomSelect('yt-cookies');
+  }
 }
 
 function handleYtUrlChange() {
@@ -896,7 +1130,7 @@ async function fetchYtInfo() {
     ytState.selectedVideoIdx = 0;
     ytState.selectedVideoId = ytState.videos.length ? (ytState.videos[0].id || '') : '';
     ytState.selectedHeight = 'best';
-    ytState.selectedAudio = 'best';
+    ytState.selectedAudio = ytState.audios.length ? ytState.audios[0].id : 'best';
 
     var meta = result.meta || {};
     var thumb = document.getElementById('yt-thumb');
@@ -1152,4 +1386,10 @@ function clearYtForm() {
   if (urlInput) urlInput.focus();
 }
 
+initCustomSelect('cv-quality', 'full');
+initCustomSelect('yt-cookies', 'sm');
 initYtCookies();
+try {
+  var savedTab = localStorage.getItem(ACTIVE_TAB_KEY);
+  if (savedTab && VALID_TABS.indexOf(savedTab) !== -1) switchTab(savedTab, true);
+} catch (e) {}

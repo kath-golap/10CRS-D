@@ -1,38 +1,41 @@
 🥰
 # 10CRS-D
 
-A small local web application for combining, downloading, and converting video and audio files. The interface runs in a browser, while Flask calls FFmpeg on the computer running the server.
+A small local web application for combining, downloading, and converting video and audio files. The interface runs in a browser, while Flask calls FFmpeg and `yt-dlp` on the computer running the server.
 
 ## What the project does
 
-Use this tool to prepare lesson media when video and audio are provided as separate files or links. It can combine local files, download a video from an m3u8 URL, download and combine separate video/audio URLs, and convert a local video into an MP4 file.
+Use this tool to prepare lesson media and download single videos. It can combine local files, download from m3u8 or `.ts` HLS streams, download single videos via `yt-dlp` (with YouTube Premium quality support), and convert local videos into MP4.
 
 ## Features and use cases
 
 - **Merge Files:** combine a local video and audio file into an MP4. The video stream is copied without re-encoding; audio is encoded as AAC.
 - **Download Video:** download a media stream from an m3u8 URL into an MP4 file.
 - **Download & Merge:** download separate video and audio URLs and combine them into one MP4. The URLs may be temporary, so start promptly.
-- **Convert Video:** re-encode a local video to H.264/AAC, or try remuxing it without re-encoding.
-- **Quality options:** choose CRF 18 for higher quality, CRF 23 for a balanced result, or CRF 28 for a smaller file. Lower CRF values generally mean higher quality and larger files.
-- **Browser interface:** choose files with the file picker or drag and drop them, name the output, and view operation status.
+- **Convert Video:** re-encode a local video to H.264/AAC (CRF 18, 23, or 28), or remux it without re-encoding.
+- **HLS & Live Chunk Progress:** paste a `.ts` URL to detect resolutions, download chunks in parallel into `downloads/`, and watch a GitHub-style green square grid with Receive, Combine, and Convert stages, speed, and ETA (no history saved).
+- **yt-dlp Single-Video Downloader:** paste a video URL to auto-select the highest resolution and best audio, or pick other resolutions, separate Premium/High audio tracks, and popular formats (`MP4`, `MKV`, `WebM`, `MP3`, `M4A`) with live chunk progress and cancel support.
+- **YouTube Premium Support (YouTube-only cookies):** optionally select Chrome, Brave, or another local browser to unlock `1080p Premium` and high-bitrate Premium audio (`256k` AAC/Opus) on YouTube links without sending cookies to other sites.
+- **Polished Browser Interface:** drag-and-drop pickers, custom dropdown menus, one-click clipboard Paste buttons, light/dark themes, and remembered active tab and browser settings.
 
 ## Project structure
 
 ```text
 10CRS-D/
-├── Server.py                 # Flask application and FFmpeg endpoints
+├── Server.py                 # Flask application, FFmpeg, HLS, and yt-dlp endpoints
 ├── requirements.txt          # Python dependencies
 ├── README.md                 # Project overview and instructions
+├── downloads/                # Saved HLS and yt-dlp downloads (git-ignored)
 ├── templates/
 │   └── index.html            # Browser page markup
 └── static/
     ├── css/
     │   └── styles.css        # Page styles
     └── js/
-        └── app.js            # Tabs, file selection, and API requests
+        └── app.js            # Tabs, file selection, dropdowns, and API requests
 ```
 
-Flask serves `templates/index.html` at `/` and the CSS and JavaScript from `static/`. The browser sends requests to the four media-operation endpoints in `Server.py`; those endpoints invoke FFmpeg.
+Flask serves `templates/index.html` at `/` and the CSS and JavaScript from `static/`. The browser calls the media, HLS, and `yt-dlp` endpoints in `Server.py`, which invoke FFmpeg and `yt-dlp` and stream live progress via SSE.
 
 ---
 
@@ -201,6 +204,11 @@ sudo apt install git
 
 </details>
 
+### 4. yt-dlp & Deno (optional — only needed for the yt-dlp tab)
+
+- Install **`yt-dlp`** on `PATH` (or `~/.local/bin/yt-dlp`) to enable the **yt-dlp** tab.
+- To unlock **YouTube Premium** qualities using Chrome/Brave browser cookies with newer `yt-dlp`, also install **Deno** (`curl -fsSL https://deno.land/install.sh | sh`); `10CRS-D` detects `~/.deno/bin/deno` automatically.
+
 ---
 
 ## Run locally — Step by step
@@ -305,7 +313,7 @@ You are ready to use the app!
 ## Usage tips
 
 - For **Merge** and **Convert** operations, place the source media files **in the same folder** as `Server.py`. The app reads files from the server's working directory — it does not upload them through the browser.
-- For **Download** and **Download & Merge** operations, the output files are saved to the project folder (or the `downloads/` subfolder for HLS downloads).
+- For **Download** and **Download & Merge** operations, output files are saved to the project folder; **HLS** and **yt-dlp** downloads save into the `downloads/` subfolder.
 - **Quality settings** apply to the Convert tab: CRF 18 = high quality / large file, CRF 23 = balanced, CRF 28 = smaller file.
 - To stop the server, press `Ctrl + C` in the terminal.
 
@@ -339,6 +347,7 @@ python Server.py
 | `ModuleNotFoundError: No module named 'flask'` | You forgot to activate the virtual environment or run `pip install -r requirements.txt`. |
 | Port 5000 already in use | Another app is using port 5000. Stop it, or edit `Server.py` to change the port number in `app.run()`. |
 | Merge/Convert says file not found | Place the media file in the same folder as `Server.py` and use the filename only (not the full path). |
+| YouTube Premium cookies show a Deno/format error | Install Deno (`curl -fsSL https://deno.land/install.sh | sh`) so `yt-dlp` can unlock logged-in YouTube streams, or set cookies to **Off (Public)**. |
 
 ---
 
